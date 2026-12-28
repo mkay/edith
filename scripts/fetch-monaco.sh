@@ -1,50 +1,41 @@
 #!/usr/bin/env bash
-# Download Monaco Editor, Emmet, terser and csso into edith/data/monaco/.
+# Download Monaco Editor, Emmet, terser, csso and marked into
+# edith/data/monaco/. Whatever is already there is left alone; remove a file
+# to fetch it again.
 set -euo pipefail
 
 MONACO_VERSION="0.52.2"
 EMMET_VERSION="5.0.0"
 TERSER_VERSION="5.51.2"
 CSSO_VERSION="5.0.5"
+MARKED_VERSION="18.4.4"
 DATADIR="$(cd "$(dirname "$0")/.." && pwd)/edith/data/monaco"
-DEST="$DATADIR/vs"
-
-if [ -d "$DEST" ]; then
-    echo "Monaco already present at $DEST — remove it first to re-fetch."
-    exit 0
-fi
 
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# ── Monaco ────────────────────────────────────────────────────────────────
-echo "Downloading monaco-editor@${MONACO_VERSION}…"
-npm pack "monaco-editor@${MONACO_VERSION}" --pack-destination "$TMPDIR" >/dev/null 2>&1
-
-echo "Extracting Monaco…"
-tar -xzf "$TMPDIR"/monaco-editor-*.tgz -C "$TMPDIR"
-
 mkdir -p "$DATADIR"
-mv "$TMPDIR/package/min/vs" "$DEST"
 
-# ── Emmet ─────────────────────────────────────────────────────────────────
-echo "Downloading emmet-monaco-es@${EMMET_VERSION}…"
-npm pack "emmet-monaco-es@${EMMET_VERSION}" --pack-destination "$TMPDIR" >/dev/null 2>&1
+# fetch <package> <version> <path in package> <name in DATADIR>
+fetch() {
+    local dest="$DATADIR/$4"
+    if [ -e "$dest" ]; then
+        echo "$4 already present"
+        return
+    fi
+    echo "Downloading $1@$2…"
+    mkdir "$TMPDIR/$1"
+    npm pack "$1@$2" --pack-destination "$TMPDIR/$1" >/dev/null 2>&1
+    tar -xzf "$TMPDIR/$1"/*.tgz -C "$TMPDIR/$1"
+    mv "$TMPDIR/$1/package/$3" "$dest"
+}
 
-tar -xzf "$TMPDIR"/emmet-monaco-es-*.tgz -C "$TMPDIR"
-cp "$TMPDIR/package/dist/emmet-monaco.min.js" "$DATADIR/emmet.js"
-rm -rf "$TMPDIR/package"
+fetch monaco-editor   "$MONACO_VERSION" min/vs                   vs
+fetch emmet-monaco-es "$EMMET_VERSION"  dist/emmet-monaco.min.js emmet.js
+# services/minifier.py runs these two under JavaScriptCore
+fetch terser          "$TERSER_VERSION" dist/bundle.min.js       terser.js
+fetch csso            "$CSSO_VERSION"   dist/csso.js             csso.js
+# services/markdown_render.py likewise
+fetch marked          "$MARKED_VERSION" lib/marked.umd.js        marked.js
 
-# ── Minifiers (services/minifier.py runs these under JavaScriptCore) ──────
-echo "Downloading terser@${TERSER_VERSION}…"
-npm pack "terser@${TERSER_VERSION}" --pack-destination "$TMPDIR" >/dev/null 2>&1
-tar -xzf "$TMPDIR"/terser-*.tgz -C "$TMPDIR"
-cp "$TMPDIR/package/dist/bundle.min.js" "$DATADIR/terser.js"
-rm -rf "$TMPDIR/package"
-
-echo "Downloading csso@${CSSO_VERSION}…"
-npm pack "csso@${CSSO_VERSION}" --pack-destination "$TMPDIR" >/dev/null 2>&1
-tar -xzf "$TMPDIR"/csso-*.tgz -C "$TMPDIR"
-cp "$TMPDIR/package/dist/csso.js" "$DATADIR/csso.js"
-
-echo "Done — Monaco: $DEST  Emmet, terser, csso: $DATADIR"
+echo "Done — $DATADIR"

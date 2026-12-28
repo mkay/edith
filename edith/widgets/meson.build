@@ -11,6 +11,7 @@ widgets_sources = [
   'monaco_editor.py',
   'path_bar.py',
   'preferences_dialog.py',
+  'preview_view.py',
   'server_edit_dialog.py',
   'server_list.py',
   'server_panel.py',

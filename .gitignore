@@ -8,6 +8,7 @@ edith/data/monaco/vs/
 edith/data/monaco/emmet.js
 edith/data/monaco/terser.js
 edith/data/monaco/csso.js
+edith/data/monaco/marked.js
 *.log
 *.deb
 deb-staging/

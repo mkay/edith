@@ -73,7 +73,7 @@ for cmd in meson ninja nfpm; do
     fi
 done
 
-# 2. Monaco is not in git. The fetch is a no-op once edith/data/monaco/vs exists.
+# 2. Monaco and the other JS bundles are not in git. Only missing ones are fetched.
 bash scripts/fetch-monaco.sh >&2
 
 # 3. Stage the application installation tree

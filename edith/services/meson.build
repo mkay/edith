@@ -11,6 +11,7 @@ services_sources = [
   'freeze_watchdog.py',
   'local_files.py',
   'ftp_client.py',
+  'markdown_render.py',
   'minifier.py',
   'ppk.py',
   'sftp_client.py',

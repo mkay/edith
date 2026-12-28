@@ -413,6 +413,12 @@ class EdithWindow(Adw.ApplicationWindow):
         self.add_action(toggle_wrap)
         app.set_accels_for_action("win.toggle-wrap", ["<Control><Shift>w"])
 
+        # Switch between source and preview (Ctrl+Shift+P)
+        toggle_preview = Gio.SimpleAction.new("toggle-preview", None)
+        toggle_preview.connect("activate", self._on_toggle_preview)
+        self.add_action(toggle_preview)
+        app.set_accels_for_action("win.toggle-preview", ["<Control><Shift>p"])
+
         # Undo / Redo — promoted to window actions so Ctrl+Z / Ctrl+Shift+Z /
         # Ctrl+Y keep working even when keyboard focus has drifted outside the
         # Monaco WebView (e.g. after closing a dialog or clicking the tab bar).
@@ -1004,6 +1010,11 @@ class EdithWindow(Adw.ApplicationWindow):
         editor = self._editor_panel.get_current_editor()
         if editor:
             editor.toggle_wrap()
+
+    def _on_toggle_preview(self, action, param):
+        editor = self._editor_panel.get_current_editor()
+        if editor:
+            editor.toggle_preview()
 
     def _on_undo(self, action, param):
         editor = self._editor_panel.get_current_editor()

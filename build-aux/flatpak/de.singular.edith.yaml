@@ -66,6 +66,7 @@ modules:
           - edith/data/monaco/emmet.js
           - edith/data/monaco/terser.js
           - edith/data/monaco/csso.js
+          - edith/data/monaco/marked.js
 
       # scripts/fetch-monaco.sh shells out to `npm pack`, which cannot run
       # during a Flatpak build (no network). The same tarballs are pinned
@@ -94,8 +95,15 @@ modules:
         strip-components: 1
         dest: .csso-src
 
+      - type: archive
+        url: https://registry.npmjs.org/marked/-/marked-18.4.4.tgz
+        sha256: b898c1a4e6ffe46070b9ce2463947c11fa1a0d6c7b4fd532be280fa909cef3d1
+        strip-components: 1
+        dest: .marked-src
+
       # Mirrors fetch-monaco.sh: only min/vs ships, and the bundles are
-      # renamed to what editor.html and services/minifier.py load.
+      # renamed to what editor.html, services/minifier.py and
+      # services/markdown_render.py load.
       - type: shell
         commands:
           - mkdir -p edith/data/monaco
@@ -103,4 +111,5 @@ modules:
           - mv .emmet-src/dist/emmet-monaco.min.js edith/data/monaco/emmet.js
           - mv .terser-src/dist/bundle.min.js edith/data/monaco/terser.js
           - mv .csso-src/dist/csso.js edith/data/monaco/csso.js
-          - rm -rf .monaco-src .emmet-src .terser-src .csso-src
+          - mv .marked-src/lib/marked.umd.js edith/data/monaco/marked.js
+          - rm -rf .monaco-src .emmet-src .terser-src .csso-src .marked-src

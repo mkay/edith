@@ -57,6 +57,8 @@ class EdithApplication(Adw.Application):
             # Load application-wide CSS
             css = Gtk.CssProvider()
             css.load_from_string("""
+/* Floats over the editor, so its translucent buttons need something opaque. */
+.preview-switch { background-color: @window_bg_color; border-radius: 9px; }
 /* Before .drop-target, which has to win on the file browser's stack */
 .sidebar-list { background-color: mix(shade(@window_bg_color, 0.97), @accent_color, 0.06); }
 
@@ -302,6 +304,7 @@ label.error { color: @error_color; }
                 ("<Control>f", _("Find")),
                 ("<Control><Shift>f", _("Find and Replace")),
                 ("<Control>g", _("Go to Line")),
+                ("<Control><Shift>p", _("Switch between source and preview")),
                 ("<Control>z", _("Undo")),
                 ("<Control><Shift>z", _("Redo")),
             ]),

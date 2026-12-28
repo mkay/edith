@@ -10,7 +10,7 @@ gi.require_version("WebKit", "6.0")
 
 from pathlib import Path
 
-from gi.repository import Adw, Gtk, GObject, WebKit
+from gi.repository import GLib, Gtk, GObject, WebKit
 
 from edith.models.open_file import OpenFile
 from edith.monaco_languages import EXT_TO_MONACO, get_language_name
@@ -18,6 +18,7 @@ from edith.services.config import ConfigService
 from edith.services.local_files import (
     UnencodableError, atomic_write_bytes, encode_text, read_text,
 )
+from edith.widgets.preview_view import PreviewView, preview_kind
 from edith.i18n import _
 
 log = logging.getLogger(__name__)
@@ -48,7 +49,10 @@ class MonacoEditor(Gtk.Box):
         self._cursor_line = 1
         self._cursor_col = 1
         self._pending_save_callback = None
-        self._is_svg = open_file.filename.lower().endswith(".svg")
+        # True while Monaco holds the file, i.e. its text can be asked for.
+        self._loaded = False
+        self._preview_kind = preview_kind(open_file.filename)
+        self._preview = None  # created on first use
         # Most recent unsaved editor text, refreshed by the JS side every ~2s
         # while the buffer is dirty.  Used to rebuild the tab if the WebKit
         # render process dies (which otherwise loses both edits and history).
@@ -104,53 +108,40 @@ class MonacoEditor(Gtk.Box):
         monaco_dir = Path(__file__).parent.parent / "data" / "monaco"
         self._webview.load_uri((monaco_dir / "editor.html").as_uri())
 
-        if self._is_svg:
-            self._build_svg_split_ui()
+        if self._preview_kind:
+            self._build_preview_ui()
         else:
             self.append(self._webview)
 
-    def _build_svg_split_ui(self):
-        """For SVG files: editor + collapsible preview panel side by side."""
-        # Floating preview toggle button overlaid on the editor
+    def _build_preview_ui(self):
+        """For previewable files: a Source / Preview switch over the editor.
+
+        The editor stays alive behind the preview, so undo history, cursor
+        and scroll position are untouched by switching.
+        """
+        self._stack = Gtk.Stack(vexpand=True, hexpand=True)
+        self._stack.add_named(self._webview, "source")
+
+        self._source_btn = Gtk.ToggleButton(label=_("Source"), active=True)
         self._preview_btn = Gtk.ToggleButton(
-            label=_("Preview"),
-            css_classes=["flat", "osd"],
-            halign=Gtk.Align.END,
-            valign=Gtk.Align.START,
-            margin_top=6,
-            margin_end=6,
+            label=_("Preview"), group=self._source_btn, sensitive=False
         )
         self._preview_btn.connect("toggled", self._on_preview_toggled)
 
-        overlay = Gtk.Overlay()
-        overlay.set_child(self._webview)
-        overlay.add_overlay(self._preview_btn)
-        overlay.set_vexpand(True)
-        overlay.set_hexpand(True)
-
-        # Preview panel (hidden by default, picture created lazily on first show)
-        self._preview_sep = Gtk.Separator(
-            orientation=Gtk.Orientation.VERTICAL,
-            visible=False,
+        switch = Gtk.Box(
+            css_classes=["linked", "preview-switch"],
+            halign=Gtk.Align.END,
+            valign=Gtk.Align.START,
+            margin_top=6,
+            margin_end=20,  # clear of the scrollbar
         )
-        self._preview_picture = None  # created lazily in _refresh_svg_preview
+        switch.append(self._source_btn)
+        switch.append(self._preview_btn)
 
-        # ScrolledWindow with propagate_natural_width=False stops the SVG's
-        # intrinsic width from bubbling up and blowing out the layout.
-        self._preview_panel = Gtk.ScrolledWindow()
-        self._preview_panel.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
-        self._preview_panel.set_propagate_natural_width(False)
-        self._preview_panel.set_size_request(300, -1)
-        self._preview_panel.set_hexpand(False)
-        self._preview_panel.set_vexpand(True)
-        self._preview_panel.set_visible(False)
-
-        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        content.set_vexpand(True)
-        content.append(overlay)
-        content.append(self._preview_sep)
-        content.append(self._preview_panel)
-        self.append(content)
+        overlay = Gtk.Overlay()
+        overlay.set_child(self._stack)
+        overlay.add_overlay(switch)
+        self.append(overlay)
 
     # ------------------------------------------------------------------ #
     #  JS communication                                                    #
@@ -235,6 +226,9 @@ class MonacoEditor(Gtk.Box):
             self._pending_js = []
 
         elif msg_type == "init-complete":
+            self._loaded = True
+            if self._preview_kind:
+                self._preview_btn.set_sensitive(True)
             self._line_ending = data.get("lineEnding", "lf")
             self._word_wrap = data.get("wordWrap", True)
             self.emit("line-ending-detected", self._line_ending)
@@ -284,7 +278,7 @@ class MonacoEditor(Gtk.Box):
             self._content_snapshot = None
             version = data.get("versionId")
             self._written_version = version
-            self._refresh_svg_preview()
+            self._refresh_preview()  # format-on-save may have changed it
             if on_done:
                 on_done((self._generation, version))
 
@@ -313,6 +307,9 @@ class MonacoEditor(Gtk.Box):
             self.open_file.filename,
         )
         self._ready = False
+        self._loaded = False
+        if self._preview_kind and not self.is_previewing():
+            self._preview_btn.set_sensitive(False)  # until init-complete
         self._pending_js = []
         _on_success, on_error = self._pending_save_callback or (None, None)
         self._pending_save_callback = None
@@ -427,32 +424,64 @@ class MonacoEditor(Gtk.Box):
 
         return resolve_theme(ConfigService.get_preference("syntax_scheme", ""))
 
-    def _on_preview_toggled(self, btn):
-        visible = btn.get_active()
-        btn.set_label(_("Close Preview") if visible else _("Preview"))
-        self._preview_sep.set_visible(visible)
-        self._preview_panel.set_visible(visible)
-        if visible:
-            self._refresh_svg_preview()
+    # ------------------------------------------------------------------ #
+    #  Preview                                                             #
+    # ------------------------------------------------------------------ #
 
-    def _refresh_svg_preview(self):
-        if not self._is_svg or not self._preview_panel.get_visible():
+    def is_previewing(self) -> bool:
+        return self._preview_kind is not None and self._preview_btn.get_active()
+
+    def toggle_preview(self):
+        """Switch between source and preview, if this file has one."""
+        if self.is_previewing():
+            self.show_source()
+        elif self._preview_kind and self._loaded:
+            self._preview_btn.set_active(True)
+
+    def show_source(self):
+        if self.is_previewing():
+            self._source_btn.set_active(True)
+
+    def _on_preview_toggled(self, btn):
+        if btn.get_active():
+            if self._preview is None:
+                self._preview = PreviewView(self._preview_kind)
+                self._stack.add_named(self._preview, "preview")
+            self._stack.set_visible_child_name("preview")
+            self._refresh_preview()
+            self._preview.focus_content()
+        else:
+            btn.set_sensitive(self._loaded)
+            self._stack.set_visible_child_name("source")
+            self._webview.grab_focus()
+
+    def _refresh_preview(self):
+        """Render the editor's current text, unsaved edits included."""
+        if not self.is_previewing() or not self._loaded:
             return
-        if self._preview_picture is None:
-            self._preview_picture = Gtk.Picture()
-            self._preview_picture.set_content_fit(Gtk.ContentFit.CONTAIN)
-            self._preview_picture.set_can_shrink(True)
-            self._preview_panel.set_child(self._preview_picture)
-        self._preview_picture.set_filename(self.open_file.local_path)
+
+        def received(webview, result):
+            try:
+                text = webview.evaluate_javascript_finish(result).to_string()
+            except GLib.Error as e:
+                log.warning("could not read the text to preview: %s", e.message)
+                return
+            self._preview.show_text(text)
+
+        self._webview.evaluate_javascript(
+            "EdithBridge.getContent()", -1, None, None, None, received
+        )
 
     # ------------------------------------------------------------------ #
     #  Public API                                                          #
     # ------------------------------------------------------------------ #
 
     def show_find(self):
+        self.show_source()
         self._eval_js("EdithBridge.showFind()")
 
     def show_replace(self):
+        self.show_source()
         self._eval_js("EdithBridge.showReplace()")
 
     def hide_search(self):
@@ -469,6 +498,7 @@ class MonacoEditor(Gtk.Box):
         )
 
     def goto_line(self, line: int):
+        self.show_source()
         self._eval_js(f"EdithBridge.gotoLine({line})")
 
     def toggle_wrap(self):
@@ -536,9 +566,13 @@ class MonacoEditor(Gtk.Box):
         self._eval_js(f"EdithBridge.setCustomOptions({json.dumps(opts)})")
 
     def undo(self):
+        if self.is_previewing():
+            return  # it would change text the user can't see
         self._eval_js("EdithBridge.undo()")
 
     def redo(self):
+        if self.is_previewing():
+            return  # it would change text the user can't see
         self._eval_js("EdithBridge.redo()")
 
     def trigger_action(self, action_id: str):
@@ -591,3 +625,4 @@ class MonacoEditor(Gtk.Box):
         self._eval_js(
             "EdithBridge.setContent({})".format(json.dumps(content))
         )
+        self._refresh_preview()

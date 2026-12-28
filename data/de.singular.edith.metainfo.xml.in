@@ -21,7 +21,7 @@
       <li>Syntax highlighting for over 80 languages, Emmet, find and replace, and customisable themes and fonts</li>
       <li>Live editing: files are downloaded to a temporary location, edited locally, and uploaded on save, with automatic reload when the server copy changes</li>
       <li>Open any remote file in a local application, with per-file-type associations you choose</li>
-      <li>An image viewer for raster files and a side-by-side preview for SVGs</li>
+      <li>An image viewer for raster files and a rendered preview for SVG and Markdown files</li>
       <li>Credentials stored in the system keyring, never in plain text on disk</li>
       <li>Upload tools: keep frequently used scripts to hand and upload them to any directory from the context menu</li>
     </ul>

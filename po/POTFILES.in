@@ -16,6 +16,7 @@ edith/widgets/image_viewer.py
 edith/widgets/monaco_editor.py
 edith/widgets/path_bar.py
 edith/widgets/preferences_dialog.py
+edith/widgets/preview_view.py
 edith/widgets/server_edit_dialog.py
 edith/widgets/server_list.py
 edith/widgets/server_panel.py

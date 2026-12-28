@@ -17,7 +17,7 @@ A Linux app for editing files live on your servers. Connect over SFTP, FTP or FT
 - **Monaco editor** — VS Code's engine via WebKitGTK — syntax highlighting for 80+ languages, Emmet, find/replace, go to line, word wrap, customizable themes and fonts
 - **Live editing** — files downloaded to temp, edited locally, uploaded on save; detects external changes on the server and reloads automatically
 - **Your own editor too** — open or edit any remote file in a local application, with per-file-type associations you choose
-- **Image & SVG** — raster images open in a viewer with metadata; SVGs get a live side-by-side preview
+- **Image & SVG** — raster images open in a viewer with metadata; SVG and Markdown files switch between source and rendered preview
 - **Languages** — English and German so far, selectable in Preferences or following your system. [More are welcome](#translations)
 - **Preferences** — one window for editor, file and general settings, including single- or double-click navigation
 - **Secure credentials** — system keychain (GNOME Keyring or compatible), never plain text on disk
