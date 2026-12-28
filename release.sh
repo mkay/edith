@@ -102,9 +102,9 @@ sed -i "s/^pkgver=.*/pkgver=$VERSION/" PKGBUILD.local
 
 # 2. Generate the changelog for the forge releases (PREV_TAG set in step 0)
 if [[ -n "$PREV_TAG" ]]; then
-    RELEASE_NOTES=$(git log --pretty=format:"- %s" "$PREV_TAG..HEAD" | grep -v -E "^- (Release |Update PKGBUILD checksums|first commit)")
+    RELEASE_NOTES=$(git log --no-merges --pretty=format:"- %s" "$PREV_TAG..HEAD" | grep -v -E "^- (Release |Update PKGBUILD checksums|first commit)")
 else
-    RELEASE_NOTES=$(git log --pretty=format:"- %s" | grep -v -E "^- (Release |Update PKGBUILD checksums|first commit)")
+    RELEASE_NOTES=$(git log --no-merges --pretty=format:"- %s" | grep -v -E "^- (Release |Update PKGBUILD checksums|first commit)")
 fi
 echo "==> Release notes:"
 echo "$RELEASE_NOTES"
