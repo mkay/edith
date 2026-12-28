@@ -20,4 +20,6 @@ Links may be written as [label](https://…) or as a bare URL. Prefer the labell
 form: a full URL wraps mid-scheme in a dialog this narrow.
 -->
 
-- Fixed a spurious "Connection Lost" on FTP servers that refuse the keep-alive NOOP, such as HostEurope.
+- SVG and Markdown files now have a Source/Preview switch in the editor, also on Ctrl+Shift+P. The preview includes unsaved changes.
+- The window title shows the name of the connected server.
+- FTP downloads that drop midway are resumed, and a complete download is no longer thrown away when the server's final confirmation goes missing.
